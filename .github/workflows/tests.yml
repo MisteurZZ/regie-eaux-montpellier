@@ -1,36 +1,29 @@
-name: Publication unique de la version 0.2.0
+name: Tests
 
 on:
   push:
-    branches: ['test/0.2.0b2']
+  pull_request:
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
-  publish:
-    if: github.repository == 'MisteurZZ/regie-eaux-montpellier' && github.event.before == '27eaf4fe703b4b50df2eda9b3ffbee3be94b6f17'
+  home-assistant:
+    name: home-assistant (${{ matrix.core }})
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - core: '2026.11.2'
+            bluetooth: '7.1.3'
+          - core: '2026.12.4'
+            bluetooth: '7.2.1'
     steps:
-      - name: Publier le commit validé sur main
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: '27eaf4fe703b4b50df2eda9b3ffbee3be94b6f17'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v0.1.7"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.2.0" --jq 'length')" = 0
-          gh release create v0.2.0 --repo "$GITHUB_REPOSITORY" --target "$TARGET" --latest --title 'Régie des eaux Montpellier v0.2.0' --notes-file - <<'NOTES'
-          La moyenne quotidienne tient désormais compte de la durée réelle entre les relevés. Vérifiez les seuils de vos automatisations qui utilisent cette moyenne.
-          
-          - Moyennes sur 7 et 30 jours, volume ramené à 24 h et durée du dernier intervalle.
-          - Volume du mois précédent, comparaison à durée égale et coûts variables estimés du mois et de l’année.
-          - Dernière synchronisation réussie et alerte si le dernier relevé date de plus de 72 h.
-          - Détection de certains doublons sans bloquer la synchronisation à cause d’un ancien doublon.
-          
-          **Mise à jour depuis la 0.1.7** — Conservez votre entrée et vos sources Énergie. Le seuil reste appliqué au volume brut par relevé. Pour le calculer sur 24 h, activez l’option dans **Configurer**. Aucun appel supplémentaire au portail.
-          NOTES
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      # pytest-homeassistant mocks habluetooth.util.recover_adapter, absent in 10.x.
+      - run: python -m pip install "homeassistant==${{ matrix.core }}" "pytest-homeassistant==${{ matrix.core }}" "habluetooth==${{ matrix.bluetooth }}"
+      - run: python -m pytest -q
