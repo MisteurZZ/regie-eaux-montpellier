@@ -597,3 +597,75 @@ async def test_cold_restart_keeps_mfa_marker_only(hass, recorder_mock, portal):
     await hass.async_block_till_done()
     assert await store.async_load() is None
     assert entry.unique_id not in hass.data[f"{DOMAIN}.sessions"]
+
+
+@pytest.mark.parametrize("action", ["defer", "ignore"])
+async def test_mfa_repair_can_be_hidden_and_restored(hass, recorder_mock, portal, freezer, action):
+    from homeassistant.helpers import issue_registry
+    HA_DOMAIN = "homeassistant"
+    from custom_components.regie_eaux_montpellier.const import CONF_REAUTH_DEFERRED_UNTIL
+
+    entry = await add_contract(hass)
+    meter_before = entity_state(hass, entry, "sensor", "meter_index").state
+    statistic_id = entry.runtime_data.statistic_id
+    rows = await recorded_hours(hass, statistic_id)
+    portal.update(mfa=True, status=401)
+    with patch(COORDINATOR + ".monotonic", return_value=10**12):
+        await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow
+    def repair():
+        return next((f for f in flows.async_progress()
+                     if f["handler"] == DOMAIN and f["context"]["source"] == SOURCE_REAUTH), None)
+    issue_id = f"config_entry_reauth_{DOMAIN}_{entry.entry_id}"
+    registry = issue_registry.async_get(hass)
+    assert repair()
+    before = portal["request_count"]
+    result = await flows.async_configure(repair()["flow_id"], {"reauth_action": action})
+    assert result["reason"] == ("reauth_deferred" if action == "defer" else "reauth_ignored")
+    await hass.async_block_till_done()
+    assert repair() is None
+    assert registry.async_get_issue(HA_DOMAIN, issue_id) is None
+    assert portal["request_count"] == before
+    assert entity_state(hass, entry, "sensor", "meter_index").state == meter_before
+    assert entity_state(hass, entry, "binary_sensor", "portal_status").state == "off"
+    assert entity_state(hass, entry, "binary_sensor", "stale_reading").state in ("on", "off")
+    assert await recorded_hours(hass, statistic_id) == rows
+    # Forget cookies and tokens, as after a restart.
+    hass.data[f"{DOMAIN}.sessions"].clear()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert repair() is None
+    assert portal["request_count"] == before
+    assert entity_state(hass, entry, "sensor", "meter_index").state == meter_before
+    await entry.runtime_data.async_manual_refresh()
+    assert portal["request_count"] == before
+    if action == "defer":
+        from pytest_homeassistant.common import async_fire_time_changed
+        until = entry.options[CONF_REAUTH_DEFERRED_UNTIL]
+        reminder = datetime.fromtimestamp(until, tz=timezone.utc) + timedelta(seconds=1)
+        freezer.move_to(reminder)
+        async_fire_time_changed(hass, reminder)
+        await hass.async_block_till_done()
+        assert repair()
+    else:
+        freezer.move_to(dt_util.utcnow() + timedelta(days=2))
+        await entry.runtime_data.async_manual_refresh()
+        assert repair() is None
+        button_id = entity_registry.async_get(hass).async_get_entity_id(
+            "button", DOMAIN, f"{entry.unique_id}_reconnect"
+        )
+        await hass.services.async_call("button", "press", {"entity_id": button_id}, blocking=True)
+        await hass.async_block_till_done()
+        assert repair()
+    assert portal["request_count"] == before
+    assert repair()["step_id"] == "request_code"
+    await flows.async_configure(repair()["flow_id"], {})
+    result = await flows.async_configure(repair()["flow_id"], {"code": "SAMPLE"})
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert CONF_REAUTH_DEFERRED_UNTIL not in entry.options
+    assert entry.runtime_data.portal_connected
+    assert portal["emails"] == 2
+    assert registry.async_get_issue(HA_DOMAIN, issue_id) is None
+    assert await recorded_hours(hass, statistic_id) == rows

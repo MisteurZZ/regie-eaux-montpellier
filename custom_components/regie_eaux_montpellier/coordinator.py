@@ -17,7 +17,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import InvalidAuth, MFARequired, MontpellierClient, PortalError, PortalSession, TemporaryError
-from .const import CONF_CONTRACT, CONF_COST_ENABLED, CONF_TARIFFS, DOMAIN, NAME
+from .const import (
+    CONF_CONTRACT, CONF_COST_ENABLED, CONF_REAUTH_DEFERRED_UNTIL, CONF_TARIFFS,
+    DOMAIN, NAME, REAUTH_IGNORED,
+)
 from .contract import ContractSummary
 from .history import PARIS, Reading, decode_history, encode_history, hourly_totals, merge_readings
 from .http import PortalTransport
@@ -67,6 +70,42 @@ class WaterCoordinator(DataUpdateCoordinator[tuple[Reading, ...]]):
         self._needs_publish = True
         self._cancel_daily_refresh: Callable[[], None] | None = None
         self._cancel_retry: Callable[[], None] | None = None
+        self._cancel_reauth_reminder: Callable[[], None] | None = None
+        self.auth_pending = False
+
+    @property
+    def portal_connected(self) -> bool:
+        return self.last_update_success and not self.auth_pending
+
+    @property
+    def reauth_pending(self) -> bool:
+        return self.auth_pending or isinstance(self.last_exception, ConfigEntryAuthFailed)
+
+    @callback
+    def async_schedule_reauth_reminder(self) -> None:
+        """Restore a deferred repair without logging in or sending an email."""
+        until = self.config_entry.options.get(CONF_REAUTH_DEFERRED_UNTIL)
+        if not self.auth_pending or until == REAUTH_IGNORED or until is None:
+            return
+        now = dt_util.utcnow()
+        if until <= now.timestamp():
+            self.config_entry.async_start_reauth(self.hass)
+            return
+        self._cancel_reauth_reminder = async_track_point_in_utc_time(
+            self.hass, self._async_reauth_reminder, dt_util.utc_from_timestamp(until)
+        )
+
+    async def _async_reauth_reminder(self, _now: datetime) -> None:
+        self._cancel_reauth_reminder = None
+        if not self.hass.is_stopping and self.auth_pending:
+            self.config_entry.async_start_reauth(self.hass)
+
+    @callback
+    def async_reconnect(self) -> None:
+        """Explicitly reopen the native reauth form, without requesting a code."""
+        if self.reauth_pending:
+            self.config_entry.async_start_reauth(self.hass)
+
 
     @callback
     def async_schedule_daily_refresh(self) -> None:
@@ -106,6 +145,9 @@ class WaterCoordinator(DataUpdateCoordinator[tuple[Reading, ...]]):
         if self._cancel_retry:
             self._cancel_retry()
             self._cancel_retry = None
+        if self._cancel_reauth_reminder:
+            self._cancel_reauth_reminder()
+            self._cancel_reauth_reminder = None
         await super().async_shutdown()
 
     @property
@@ -150,7 +192,7 @@ class WaterCoordinator(DataUpdateCoordinator[tuple[Reading, ...]]):
 
     async def async_manual_refresh(self) -> None:
         """Respect the refresh cooldown and any server rate limit."""
-        if isinstance(self.last_exception, ConfigEntryAuthFailed):
+        if self.reauth_pending:
             return
         if monotonic() >= self._next_attempt:
             await self.async_request_refresh()
@@ -160,6 +202,13 @@ class WaterCoordinator(DataUpdateCoordinator[tuple[Reading, ...]]):
             self._readings = decode_history(stored)
 
     async def _async_update_data(self) -> tuple[Reading, ...]:
+        # Keep the entry loaded and expose cached readings after a deferred
+        # MFA repair, including after a cold HA restart. Reporting connection
+        # status is independent of the coordinator's cached-data availability.
+        if (self._client.session.requires_mfa
+                and CONF_REAUTH_DEFERRED_UNTIL in self.config_entry.options):
+            self.auth_pending = True
+            return self._readings
         if monotonic() < self._next_attempt:
             if self.last_update_success:
                 return self._readings

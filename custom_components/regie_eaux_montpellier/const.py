@@ -10,3 +10,7 @@ CONF_COST_ENABLED = "cost_enabled"
 CONF_TARIFFS = "tariffs"
 DEFAULT_ALERT_THRESHOLD = 0
 STALE_AFTER_HOURS = 72
+
+# UTC epoch seconds, -1 means until manual reconnection.
+CONF_REAUTH_DEFERRED_UNTIL = "reauth_deferred_until"
+REAUTH_IGNORED = -1

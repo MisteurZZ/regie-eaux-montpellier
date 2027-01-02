@@ -74,7 +74,7 @@ class ContractSummary:
             if not self.active(source):
                 self.cache.pop(source, None)
                 continue
-            if (self.owner.config_entry.pref_disable_polling or not self.owner.last_update_success
+            if (self.owner.config_entry.pref_disable_polling or not self.owner.portal_connected
                     or self.blocked_until > now.timestamp()):
                 continue
             old = self.cache.get(source, {})

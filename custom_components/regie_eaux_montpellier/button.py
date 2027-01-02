@@ -15,7 +15,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: WaterConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the refresh button."""
-    async_add_entities((WaterRefresh(entry.runtime_data, "refresh"),))
+    async_add_entities((
+        WaterRefresh(entry.runtime_data, "refresh"),
+        WaterReconnect(entry.runtime_data, "reconnect"),
+    ))
 
 
 class WaterRefresh(WaterEntity, ButtonEntity):
@@ -30,3 +33,17 @@ class WaterRefresh(WaterEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Refresh under the same rate limits as the scheduled poll."""
         await self.coordinator.async_manual_refresh()
+
+
+class WaterReconnect(WaterEntity, ButtonEntity):
+    """Open the native reauthentication flow on demand."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:account-key"
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.reauth_pending
+
+    async def async_press(self) -> None:
+        self.coordinator.async_reconnect()

@@ -21,14 +21,18 @@
       },
       "request_code": {
         "title": "Reconnect the meter",
-        "description": "Your session has expired. Submit when you can check your email. The portal will send a code valid for five minutes."
+        "description": "Your session has expired. Request a code (valid for five minutes), postpone the repair, or ignore it. Readings will remain out of date until you reconnect.",
+        "data": {
+          "reauth_action": "Reconnection action"
+        }
       },
       "mfa": {
         "title": "Verify your sign-in",
         "description": "Enter the latest code emailed to you within five minutes. To request another code, leave the field blank, check the box and submit.",
         "data": {
           "code": "Email code",
-          "resend": "Request a new code"
+          "resend": "Request a new code",
+          "reauth_action": "Reconnection action"
         }
       }
     },
@@ -44,7 +48,9 @@
     "abort": {
       "already_configured": "This contract is already configured.",
       "already_in_progress": "This contract is already being configured.",
-      "reauth_successful": "Your water account was reconnected."
+      "reauth_successful": "Your water account was reconnected.",
+      "reauth_deferred": "The repair is postponed for 24 hours. No new code will be requested automatically.",
+      "reauth_ignored": "Repair ignored. Use the Reconnect the meter button to resume synchronization."
     }
   },
   "options": {
@@ -224,6 +230,18 @@
     "button": {
       "refresh": {
         "name": "Refresh readings"
+      },
+      "reconnect": {
+        "name": "Reconnect the meter"
+      }
+    }
+  },
+  "selector": {
+    "reauth_action": {
+      "options": {
+        "reconnect": "Reconnect now",
+        "defer": "Remind me in 24 hours",
+        "ignore": "Ignore until manual reconnection"
       }
     }
   }

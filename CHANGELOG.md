@@ -1,5 +1,11 @@
 # Journal des changements
 
+## 0.3.2 · 2 janvier 2027
+
+- Report de 24 h ou ignorance de la correction liée à la double authentification, y compris après redémarrage.
+- Bouton de reconnexion manuelle, sans nouvel e-mail automatique.
+- Conservation des relevés locaux et des indicateurs de connexion et d’ancienneté pendant la pause.
+
 ## 0.3.1 · 31 décembre 2026
 
 - Saisie du code reçu par e-mail dans Home Assistant lors de l’ajout ou de la reconnexion du compteur.
