@@ -21,14 +21,18 @@
       },
       "request_code": {
         "title": "Reconnecter le compteur",
-        "description": "La session de la Régie a expiré. Validez quand vous pouvez consulter vos e-mails. La Régie enverra un code valable cinq minutes."
+        "description": "La session de la Régie a expiré. Choisissez de demander un code (valable cinq minutes), de reporter la correction ou de l’ignorer. Les relevés resteront anciens jusqu’à la reconnexion.",
+        "data": {
+          "reauth_action": "Action de reconnexion"
+        }
       },
       "mfa": {
         "title": "Valider la connexion à la Régie",
         "description": "Saisissez le dernier code reçu par e-mail dans les cinq minutes. Pour en recevoir un autre, cochez la case et validez en laissant le champ vide.",
         "data": {
           "code": "Code reçu par e-mail",
-          "resend": "Demander un nouveau code"
+          "resend": "Demander un nouveau code",
+          "reauth_action": "Action de reconnexion"
         }
       }
     },
@@ -44,7 +48,9 @@
     "abort": {
       "already_configured": "Ce contrat est déjà configuré.",
       "already_in_progress": "La configuration de ce contrat est déjà en cours.",
-      "reauth_successful": "Le compte de la Régie a été reconnecté."
+      "reauth_successful": "Le compte de la Régie a été reconnecté.",
+      "reauth_deferred": "La correction est reportée de 24 h. Aucun nouveau code ne sera demandé automatiquement.",
+      "reauth_ignored": "Correction ignorée. Utilisez le bouton Reconnecter le compteur pour reprendre la synchronisation."
     }
   },
   "options": {
@@ -224,6 +230,18 @@
     "button": {
       "refresh": {
         "name": "Actualiser les relevés"
+      },
+      "reconnect": {
+        "name": "Reconnecter le compteur"
+      }
+    }
+  },
+  "selector": {
+    "reauth_action": {
+      "options": {
+        "reconnect": "Reconnecter maintenant",
+        "defer": "Reporter de 24 h",
+        "ignore": "Ignorer jusqu’à la reconnexion manuelle"
       }
     }
   }

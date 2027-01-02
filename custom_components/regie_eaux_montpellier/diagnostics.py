@@ -14,7 +14,7 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
     latest = coordinator.latest
     return {
-        "last_sync_success": coordinator.last_update_success,
+        "last_sync_success": coordinator.portal_connected,
         "has_readings": latest is not None,
         "last_reading_has_volume": latest is not None and latest.volume_litres is not None,
     }

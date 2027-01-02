@@ -19,6 +19,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -42,6 +44,8 @@ from .const import (
     CONF_ALERT_PER_DAY,
     CONF_ALERT_THRESHOLD,
     CONF_CONTRACT,
+    CONF_REAUTH_DEFERRED_UNTIL,
+    REAUTH_IGNORED,
     CONF_COST_ENABLED,
     CONF_TARIFFS,
     DEFAULT_ALERT_THRESHOLD,
@@ -147,19 +151,50 @@ class WaterConfigFlow(ConfigFlow, domain=DOMAIN):
         }, key)
         return await self._validate()
 
+    def _reauth_actions(self) -> dict:
+        if not self._entry or not self._session.requires_mfa:
+            return {}
+        return {
+            vol.Optional("reauth_action", default="reconnect"): SelectSelector(
+                SelectSelectorConfig(
+                    options=["reconnect", "defer", "ignore"],
+                    translation_key="reauth_action",
+                )
+            )
+        }
+
+    def _defer_reauth(self, user_input: dict[str, Any]) -> ConfigFlowResult | None:
+        action = user_input.get("reauth_action")
+        if not self._entry or not self._session.requires_mfa or action not in ("defer", "ignore"):
+            return None
+        until = (
+            (dt_util.utcnow() + timedelta(hours=24)).timestamp()
+            if action == "defer" else REAUTH_IGNORED
+        )
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            options={**self._entry.options, CONF_REAUTH_DEFERRED_UNTIL: until},
+        )
+        # Reload even if the entry failed setup, so its cached readings and
+        # manual reconnect button remain accessible. No portal request is made.
+        return self.async_update_reload_and_abort(
+            self._entry, reason="reauth_deferred" if action == "defer" else "reauth_ignored"
+        )
+
     def _code_form(self, error: str | None = None) -> ConfigFlowResult:
         return self.async_show_form(
             step_id="mfa",
             data_schema=vol.Schema({
                 vol.Optional("code"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 vol.Optional("resend", default=False): BooleanSelector(),
+                **self._reauth_actions(),
             }),
             errors={"base": error} if error else {},
         )
 
     def _request_form(self, error: str | None = None) -> ConfigFlowResult:
         return self.async_show_form(
-            step_id="request_code", data_schema=vol.Schema({}),
+            step_id="request_code", data_schema=vol.Schema(self._reauth_actions()),
             errors={"base": error} if error else {},
         )
 
@@ -168,6 +203,8 @@ class WaterConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is None:
             return self._request_form()
+        if result := self._defer_reauth(user_input):
+            return result
         return await self._validate()
 
     async def async_step_mfa(
@@ -175,6 +212,8 @@ class WaterConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is None:
             return self._code_form() if self._session.waiting else self._request_form()
+        if result := self._defer_reauth(user_input):
+            return result
         if user_input.get("resend"):
             return await self._validate()
         if not self._session.waiting:
@@ -227,6 +266,10 @@ class WaterConfigFlow(ConfigFlow, domain=DOMAIN):
         elif self._entry:
             await self._cache.remove()
         if self._entry:
+            if CONF_REAUTH_DEFERRED_UNTIL in self._entry.options:
+                options = dict(self._entry.options)
+                options.pop(CONF_REAUTH_DEFERRED_UNTIL)
+                self.hass.config_entries.async_update_entry(self._entry, options=options)
             return self.async_update_reload_and_abort(self._entry, data_updates=self._data)
         self._abort_if_unique_id_configured()
         assert self.unique_id

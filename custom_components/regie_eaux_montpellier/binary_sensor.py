@@ -76,7 +76,7 @@ class PortalStatus(WaterEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.coordinator.last_update_success
+        return self.coordinator.portal_connected
 
     @property
     def extra_state_attributes(self) -> dict:

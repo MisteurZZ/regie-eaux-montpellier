@@ -2,7 +2,7 @@
 
 Intégration personnalisée pour le portail abonnés de la Régie des eaux de Montpellier Méditerranée Métropole. Elle récupère les relevés du compteur d’eau et importe les volumes à leur date de mesure dans le tableau de bord Énergie. Elle est configurée depuis l’interface de Home Assistant et s’exécute sur Home Assistant OS sans navigateur.
 
-**Version 0.3.1** · La relève reste programmée à 05 h 15 en heure de Paris. Les options de contrat sont désactivées par défaut. La mise à jour conserve les identifiants des entités et les statistiques Énergie.
+**Version 0.3.2** · La relève reste programmée à 05 h 15 en heure de Paris. Les options de contrat sont désactivées par défaut. La mise à jour conserve les identifiants des entités et les statistiques Énergie.
 
 ## Connexion avec un code reçu par e-mail
 
@@ -13,6 +13,8 @@ Intégration personnalisée pour le portail abonnés de la Régie des eaux de Mo
 Les lectures sont automatiques tant que la Régie accepte la session. Si elle expire avant le prochain relevé quotidien, vous devrez valider une nouvelle connexion. Une session de deux heures ne couvre pas deux relevés espacés de 24 heures. La durée dépend du portail.
 
 Dès que l’intégration détecte cette double authentification, elle suspend les tentatives de connexion en attente de validation. Un redémarrage complet perd la session et nécessite alors une validation manuelle. Ouvrir la demande de réauthentification ou appuyer sur **Actualiser les relevés** pendant l’attente ne demande aucun nouvel e-mail. Validez le formulaire de demande de code quand vous avez accès à votre messagerie.
+
+La demande de correction liée au code propose trois actions : **Reconnecter maintenant**, **Reporter de 24 h** et **Ignorer jusqu’à la reconnexion manuelle**. Le report ou l’ignorance masque la correction, conserve les relevés locaux et suspend les échanges avec le portail. Le choix persiste après un redémarrage. Après 24 h, la correction revient sans nouvel e-mail. Pour la rouvrir avant, utilisez le bouton **Reconnecter le compteur** de l’appareil, puis ouvrez la correction et choisissez de demander un code. Les données ne sont pas actualisées tant que la connexion n’est pas validée ; les indicateurs de connexion et d’ancienneté restent actifs. Les erreurs d’identifiants hors double authentification restent signalées normalement.
 
 ## Suivi du contrat
 
@@ -67,6 +69,7 @@ Le dépôt de l’intégration est [MisteurZZ/regie-eaux-montpellier](https://gi
 | Consommation de l’année | Somme des volumes publiés pour l’année courante à Paris, en m³. |
 | Connexion au portail | Résultat de la dernière synchronisation, heure du dernier relevé et âge. L’attribut `reading_stale` passe à vrai au-delà de 72 h. |
 | Consommation élevée | Passe à « détecté » si la consommation du dernier intervalle dépasse le seuil défini dans les options de l’intégration. Par défaut, le seuil à 0 désactive l’alerte. |
+| Reconnecter le compteur | Rouvre la correction quand une connexion est requise, sans demander de code automatiquement. |
 | Actualiser les relevés | Bouton de synchronisation manuelle soumis au même délai de reprise et à un intervalle minimal de 60 s. |
 
 ### Choisir le mode de l’alerte
